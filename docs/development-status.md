@@ -10,11 +10,10 @@
 | Push in den Tap, Tap-Validate für mdmerge | **offen** |
 | `brew install joergbrors/tap/mdmerge` | **nicht verfügbar** |
 | Release v1.0.2 | nicht erstellt |
-| Lizenz | **Entscheidung offen** |
+| Lizenz | MIT, freigegeben |
 
 ## Nächste Schritte
 
-1. Lizenz entscheiden.
-2. Branch pushen, Pull Request, CI abwarten, mergen.
-3. Trockenlauf, dann `v1.0.2` taggen.
-4. Installation und Upgrade aus dem echten Tap prüfen; README-Hinweis entfernen; Tap-README ergänzen.
+1. Pull Request: CI abwarten, mergen.
+2. Trockenlauf, dann `v1.0.2` taggen.
+3. Installation und Upgrade aus dem echten Tap prüfen; README-Hinweis entfernen; Tap-README ergänzen.

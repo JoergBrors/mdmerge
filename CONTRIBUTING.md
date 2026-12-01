@@ -9,4 +9,4 @@
 6. Wesentliche Architekturentscheidungen als ADR in `docs/adr/`; Änderungen an der Architektur vorher abstimmen.
 7. Nutzerrelevantes in `CHANGELOG.md` eintragen.
 
-Solange keine Lizenz festgelegt ist, sollten keine externen Beiträge angenommen werden.
+Beiträge stehen unter der [MIT-Lizenz](LICENSE).

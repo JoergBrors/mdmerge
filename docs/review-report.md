@@ -41,7 +41,7 @@ Repositorys und kann wieder auftreten.
 | 1 | redundante `version` | kein Homebrew-Release | `update-homebrew.sh` | entfernt | Log, lokal bestanden |
 | 1 | Downgrade-Schutz las die `version`-Zeile | wäre nach der Korrektur wirkungslos | `update-homebrew.sh` | Version aus URL, unlesbar = Abbruch | Test |
 | 1 | keine Wiederholung für bestehende Releases; manueller Start lief ins Leere | v1.0.0 nicht reparierbar | `release.yml` | Start mit Tag und Modus | Codeprüfung |
-| 1 | keine Lizenz | Verteilung rechtlich ungeklärt | – | Sperre, Entscheidung offen | Repository |
+| 1 | keine Lizenz | Verteilung rechtlich ungeklärt | – | Sperre; MIT freigegeben und ergänzt | Repository |
 | 2 | Token-Schritt auf demselben Runner wie Installationstests | größere Angriffsfläche | `release.yml` | getrennter Job | Codeprüfung |
 | 2 | keine Prüfung von Release-Zustand, Abstammung, Tap-Workflow, Intel | Fehler unbemerkt | `release.yml` | ergänzt | Codeprüfung |
 | 2 | Zieldatei Modus 0600 | Ergebnis für andere nicht lesbar | `bin/mdmerge` | Rechte/`umask` | reproduziert, Test |
@@ -98,7 +98,7 @@ Keine Änderung an MacSnip oder am Tap; beide wurden nur gelesen. MacSnip selbst
 
 Kein neues Release, kein Tag, kein Push.
 
-- Lizenzentscheidung (blockiert die Veröffentlichung).
+- `v1.0.0` enthält keine `LICENSE`.
 - `v1.0.0` enthält die CLI-Fehler; empfohlen ist `v1.0.2` statt einer Nachlieferung von `v1.0.0`.
 - Tag-Schutz fehlt; Ablauf des Tokens überwachen.
 - GitHub-Quellarchive sind nicht dauerhaft bytegleich garantiert.

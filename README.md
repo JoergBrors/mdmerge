@@ -38,5 +38,4 @@ Scripts/check.sh
 
 ## Lizenz
 
-Noch nicht festgelegt. Ohne Lizenzdatei sind alle Rechte vorbehalten; die Entscheidung liegt beim
-Eigentümer des Repositorys ([ADR 0003](docs/adr/0003-license-gate.md)).
+[MIT](LICENSE)

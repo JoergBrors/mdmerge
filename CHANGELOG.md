@@ -18,6 +18,7 @@ Die Nummer 1.0.1 wird übersprungen: Ein lokales Skript außerhalb dieses Reposi
 
 ### Geändert
 
+- Lizenz: MIT.
 - Aufruffehler (unbekannte Option, falsche Zielendung) liefern Exit-Code 2 statt 1.
 - `bin/mdmerge` ist ausführbar; verständlichere Fehlermeldungen; Wagenrücklauf in Dateinamen wird maskiert.
 - Release-Pipeline: Trockenlauf, erneutes Veröffentlichen bestehender Releases, getrennter Publish-Job,

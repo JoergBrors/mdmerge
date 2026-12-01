@@ -4,7 +4,7 @@ Diagramm: [Architektur](architecture.md#release).
 
 ## Voraussetzungen (einmalig)
 
-1. Lizenz festlegen: `LICENSE` anlegen und die SPDX-Kennung in `Scripts/license.spdx` eintragen.
+1. Lizenz: erledigt (MIT in `LICENSE` und `Scripts/license.spdx`).
 2. Secret `HOMEBREW_TAP_TOKEN` (Contents read/write, nur `JoergBrors/homebrew-tap`). Ablaufdatum beachten.
 
 ## Neue Version

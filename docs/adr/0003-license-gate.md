@@ -1,7 +1,8 @@
 # ADR 0003: Keine Veröffentlichung ohne freigegebene Lizenz
 
 ## Status
-Vorgeschlagen; Lizenzentscheidung des Eigentümers offen.
+Angenommen. Der Eigentümer hat am 2026-12-01 MIT freigegeben; die Sperre bleibt bestehen. Kontext und
+Problemstellung beschreiben den Stand davor.
 
 ## Kontext
 Das Repository ist öffentlich und enthält keine Lizenz.
@@ -17,7 +18,7 @@ Ohne Lizenz veröffentlichen; eine Lizenz vorwegnehmen (steht nur dem Eigentüme
 MIT (wie Tap und MacSnip) oder Apache-2.0.
 
 ## Konsequenzen
-Bis zur Entscheidung keine Installation über Homebrew.
+`v1.0.0` entstand vor der Entscheidung und enthält keine `LICENSE`.
 
 ## Sicherheitsbetrachtung
 Keine direkte Auswirkung.
