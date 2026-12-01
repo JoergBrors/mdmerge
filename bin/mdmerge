@@ -1,0 +1,90 @@
+#!/bin/bash
+set -eo pipefail
+VERSION=1.0.0
+recursive=true
+args=()
+fail() { printf "mdmerge: %s\n" "$*" >&2; exit 1; }
+help() {
+  cat <<EOF
+Usage: mdmerge [--norecursive|-n] SOURCE_DIR TARGET_MD_FILE
+Merge Markdown files in alphabetical path order, with a clickable table of contents.
+Recursive by default. Existing output is replaced only after successful processing.
+  -n, --norecursive, norecursive  Do not search subdirectories
+  -h, --help                    Show help
+  -v, --version                 Show version
+  --                            End options
+EOF
+}
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help) help; exit 0 ;;
+    -v|--version) printf "%s\n" "$VERSION"; exit 0 ;;
+    -n|--norecursive|norecursive) recursive=false ;;
+    --) shift; args+=("$@"); break ;;
+    -*) fail "Unknown option: $1" ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+[ "${#args[@]}" -eq 2 ] || { help >&2; exit 2; }
+src=${args[0]}
+dst=${args[1]}
+[ -d "$src" ] || fail "Source is not a directory: $src"
+case "$dst" in *.[mM][dD]) ;; *) fail "Target must end in .md" ;; esac
+src=$(cd -- "$src" && pwd -P)
+case "$dst" in /*) ;; *) dst="$PWD/$dst" ;; esac
+parent=$(dirname "$dst")
+mkdir -p "$parent"
+parent=$(cd -- "$parent" && pwd -P)
+dst="${parent%/}/$(basename "$dst")"
+[[ ! -L "$dst" && ( ! -e "$dst" || -f "$dst" ) ]] || fail "Target must be a regular file, not a symlink"
+list=; out=
+cleanup() { [ -z "$list" ] || rm -f "$list"; [ -z "$out" ] || rm -f "$out"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+list=$(mktemp "${TMPDIR:-/tmp}/mdmerge-list.XXXXXXXX")
+out=$(mktemp "$parent/.mdmerge.XXXXXXXX")
+depth=()
+[ "$recursive" = true ] || depth=(-maxdepth 1)
+find "$src" ${depth[@]+"${depth[@]}"} -type f -iname '*.md' -print0 | LC_ALL=C sort -z > "$list"
+files=()
+while IFS= read -r -d '' f; do
+  [[ "$f" != "$dst" ]] || continue
+  if [[ -e "$dst" && "$f" -ef "$dst" ]]; then continue; fi
+  files+=("$f")
+done < "$list"
+[ "${#files[@]}" -gt 0 ] || fail "No Markdown files found"
+prefix="${src%/}/"
+label() {
+  local s="${1#"$prefix"}"
+  s=${s//&/&amp;}
+  s=${s//</&lt;}
+  s=${s//>/&gt;}
+  s=${s//\\/&#92;}
+  s=${s//\[/&#91;}
+  s=${s//\]/&#93;}
+  s=${s//\*/&#42;}
+  s=${s//\_/&#95;}
+  s=${s//\`/&#96;}
+  s=${s//$'\n'/&#10;}
+  printf "%s" "$s"
+}
+{
+  printf '# Merged Markdown Documentation\n\n## Inhaltsverzeichnis / Table of Contents\n\n'
+  i=1
+  for f in "${files[@]}"; do
+    printf '%d. [%s](#mdmerge-%04d)\n' "$i" "$(label "$f")" "$i"
+    i=$((i+1))
+  done
+  i=1
+  for f in "${files[@]}"; do
+    printf '\n\n---\n\n<a id="mdmerge-%04d"></a>\n\n## %d. %s\n\n' "$i" "$i" "$(label "$f")"
+    cat "$f"
+    i=$((i+1))
+  done
+  printf '\n'
+} > "$out"
+ mv -f "$out" "$dst"
+out=
+printf "Merged %s files into %s\n" "${#files[@]}" "$dst"
