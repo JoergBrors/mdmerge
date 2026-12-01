@@ -12,7 +12,7 @@ work=$(mktemp -d)
 tapdir=
 installed_by_us=
 cleanup() {
-  if [ -n "$installed_by_us" ]; then brew uninstall --formula mdmerge >/dev/null 2>&1 || true; fi
+  if [ -n "$installed_by_us" ]; then brew uninstall --force --formula mdmerge >/dev/null 2>&1 || true; fi
   if [ -n "$tapdir" ]; then
     brew untrust --tap "$test_tap" >/dev/null 2>&1 || true
     rm -rf "${tapdir:?}"
@@ -97,7 +97,8 @@ candidate)
   brew test "$name"
   echo "== Reinstall and uninstall"
   brew reinstall --formula "$name"
-  brew uninstall --formula "$name"
+  brew uninstall --force --formula "$name"
+  ! brew list --formula mdmerge >/dev/null 2>&1 || die "a mdmerge version is still installed"
   [ ! -e "$(brew --prefix)/bin/mdmerge" ] || die "mdmerge still present after uninstall"
   echo "Candidate $version passed."
   ;;
