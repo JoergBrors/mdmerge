@@ -9,7 +9,7 @@ Scripts/homebrew.sh candidate  # echtes Homebrew: Installation, Upgrade, Test, N
 
 | Bereich | Abdeckung |
 | --- | --- |
-| CLI | Syntax (auch POSIX-Modus, Regression „unexpected token '<'“), Optionen, Exit-Codes, Rekursion, Pfade, Unicode und Sonderzeichen, bytegenauer Inhalt, Anker, Reihenfolge, Ziel-Ausschluss, Links, Rechte, Signale, Schreibfehler, 50-MB-Datei, 2000 Dateien |
+| CLI | Kapitel-Inhaltsverzeichnis (Codeblöcke, Front Matter, Ankerziele), Syntax (auch POSIX-Modus, Regression „unexpected token '<'“), Optionen, Exit-Codes, Rekursion, Pfade, Unicode und Sonderzeichen, bytegenauer Inhalt, Anker, Reihenfolge, Ziel-Ausschluss, Links, Rechte, Signale, Schreibfehler, 50-MB-Datei, 2000 Dateien |
 | Release | Tags, Versionsvergleich, Formula (Regression Lauf 46680423876), Prüfsummen, Lizenzsperre, Entwurfs-Release, Wiederholung, Downgrade, abgelehnter Push, Release-Tor |
 | Homebrew | `prepare` (Online-Audit) und `candidate` (Upgrade) |
 

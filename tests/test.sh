@@ -140,6 +140,48 @@ status 0 "$s" "$work/content.md"
 } >"$work/expected"
 cmp "$work/expected" "$work/content.md" || die "document differs"
 
+t "table of contents links the chapters of every file"
+new_source chapters
+mkdir -p "$s/sub"
+printf -- '---\ntitle: x\n# yaml comment\n---\n# Intro\ntext\n## Setup & <Run> [x] `c`\n```sh\n# not a heading\n```\n~~~\n## nor this\n~~~\n### Deep ###\n#nospace\n    # indented code\n# Intro\n' >"$s/a.md"
+printf '## Only\r\nlast line without newline' >"$s/sub/b.md"
+printf 'plain\n' >"$s/c.md"
+status 0 "$s" "$work/chapters.md"
+has "$work/chapters.md" '1. [a.md](#mdmerge-0001)'
+has "$work/chapters.md" '   - [Intro](#mdmerge-0001-h001)'
+has "$work/chapters.md" '     - [Setup &amp; &lt;Run&gt; &#91;x&#93; &#96;c&#96;](#mdmerge-0001-h002)'
+has "$work/chapters.md" '       - [Deep](#mdmerge-0001-h003)'
+has "$work/chapters.md" '   - [Intro](#mdmerge-0001-h004)'
+has "$work/chapters.md" '   - [Only](#mdmerge-0003-h001)'
+hasnt "$work/chapters.md" 'not a heading]'
+hasnt "$work/chapters.md" 'nor this]'
+hasnt "$work/chapters.md" 'nospace]'
+hasnt "$work/chapters.md" 'yaml comment]'
+hasnt "$work/chapters.md" 'mdmerge-0002-h'
+# An anchor with a blank line before the heading, so that Markdown still renders a heading.
+grep -Fq -A2 '<a id="mdmerge-0001-h002"></a>' "$work/chapters.md" || die "anchor missing"
+[ "$(grep -A2 -F '<a id="mdmerge-0001-h002"></a>' "$work/chapters.md" | sed -n 3p)" = '## Setup & <Run> [x] `c`' ] ||
+  die "heading must follow its anchor after a blank line"
+# Every link of the table of contents has a target, and every target is unique.
+grep -o '](#[^)]*)' "$work/chapters.md" | sed 's/^](#//; s/)$//' | while read -r id; do
+  [ "$(grep -cF "<a id=\"$id\"></a>" "$work/chapters.md")" = 1 ] || die "target of #$id missing or duplicated"
+done
+# Original lines survive unchanged, including CRLF and a last line without newline.
+for line in 'title: x' '# yaml comment' '# not a heading' '## nor this' '#nospace' '    # indented code' 'last line without newline'; do
+  has "$work/chapters.md" "$line"
+done
+LC_ALL=C grep -q "$(printf '## Only\r')" "$work/chapters.md" || die "CR lost"
+status 0 --files-only "$s" "$work/files-only.md"
+hasnt "$work/files-only.md" '-h001'
+hasnt "$work/files-only.md" '   - ['
+status 0 -f "$s" "$work/files-only2.md"
+cmp "$work/files-only.md" "$work/files-only2.md"
+status 0 "$s" "$work/files-only3.md" --files-only
+cmp "$work/files-only.md" "$work/files-only3.md"
+cat "$s/a.md" >"$work/orig-a"
+has "$work/files-only.md" '## Setup & <Run> [x] `c`'
+cmp "$s/a.md" "$work/orig-a"
+
 t "anchors stay unique when sources contain mdmerge anchors"
 new_source nested
 cp "$work/content.md" "$s/earlier.md"
