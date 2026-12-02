@@ -1,9 +1,20 @@
 #!/bin/bash
 set -eo pipefail
-VERSION=1.0.0
+# Bash >= 5.2 would expand "&" in ${var//x/&lt;} to the matched text.
+shopt -u patsub_replacement 2>/dev/null || true
+# CDPATH would redirect "cd" for relative paths.
+unset CDPATH
+VERSION=1.0.2
 recursive=true
 args=()
-fail() { printf "mdmerge: %s\n" "$*" >&2; exit 1; }
+fail() {
+  printf "mdmerge: %s\n" "$*" >&2
+  exit 1
+}
+usage_error() {
+  printf "mdmerge: %s\nTry 'mdmerge --help'.\n" "$*" >&2
+  exit 2
+}
 help() {
   cat <<EOF
 Usage: mdmerge [--norecursive|-n] SOURCE_DIR TARGET_MD_FILE
@@ -13,78 +24,133 @@ Recursive by default. Existing output is replaced only after successful processi
   -h, --help                    Show help
   -v, --version                 Show version
   --                            End options
+Exit codes: 0 success, 1 processing error, 2 usage error, 129/130/143 interrupted.
 EOF
 }
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    -h|--help) help; exit 0 ;;
-    -v|--version) printf "%s\n" "$VERSION"; exit 0 ;;
-    -n|--norecursive|norecursive) recursive=false ;;
-    --) shift; args+=("$@"); break ;;
-    -*) fail "Unknown option: $1" ;;
-    *) args+=("$1") ;;
+  -h | --help)
+    help
+    exit 0
+    ;;
+  -v | --version)
+    printf "%s\n" "$VERSION"
+    exit 0
+    ;;
+  -n | --norecursive | norecursive) recursive=false ;;
+  --)
+    shift
+    args+=("$@")
+    break
+    ;;
+  -*) usage_error "Unknown option: $1" ;;
+  *) args+=("$1") ;;
   esac
   shift
 done
-[ "${#args[@]}" -eq 2 ] || { help >&2; exit 2; }
+[ "${#args[@]}" -eq 2 ] || {
+  help >&2
+  exit 2
+}
 src=${args[0]}
 dst=${args[1]}
 [ -d "$src" ] || fail "Source is not a directory: $src"
-case "$dst" in *.[mM][dD]) ;; *) fail "Target must end in .md" ;; esac
-src=$(cd -- "$src" && pwd -P)
+case "$dst" in *.[mM][dD]) ;; *) usage_error "Target must end in .md" ;; esac
+case "$src" in /*) ;; *) src="./$src" ;; esac
+# The trailing "x" protects newlines at the end of a directory name.
+src=$(cd -- "$src" && pwd -P && printf x) || fail "Cannot enter source directory: ${args[0]}"
+src=${src%$'\n'x}
 case "$dst" in /*) ;; *) dst="$PWD/$dst" ;; esac
-parent=$(dirname "$dst")
-mkdir -p "$parent"
-parent=$(cd -- "$parent" && pwd -P)
-dst="${parent%/}/$(basename "$dst")"
-[[ ! -L "$dst" && ( ! -e "$dst" || -f "$dst" ) ]] || fail "Target must be a regular file, not a symlink"
-list=; out=
-cleanup() { [ -z "$list" ] || rm -f "$list"; [ -z "$out" ] || rm -f "$out"; }
+name=${dst##*/}
+parent=${dst%/*}
+parent=${parent:-/}
+# Resolve the target directory now if it exists; create it only once there is something to write.
+resolve_target() {
+  parent=$(cd -- "$parent" && pwd -P && printf x) || fail "Cannot enter target directory"
+  parent=${parent%$'\n'x}
+  dst="${parent%/}/$name"
+  [[ ! -L "$dst" && (! -e "$dst" || -f "$dst") ]] || fail "Target must be a regular file, not a symlink"
+}
+[ ! -d "$parent" ] || resolve_target
+
+list=
+out=
+cleanup() {
+  [ -z "$list" ] || rm -f -- "$list"
+  [ -z "$out" ] || rm -f -- "$out"
+}
 trap cleanup EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-list=$(mktemp "${TMPDIR:-/tmp}/mdmerge-list.XXXXXXXX")
-out=$(mktemp "$parent/.mdmerge.XXXXXXXX")
+
+list=$(mktemp "${TMPDIR:-/tmp}/mdmerge-list.XXXXXXXX") || fail "Cannot create a temporary file"
 depth=()
 [ "$recursive" = true ] || depth=(-maxdepth 1)
-find "$src" ${depth[@]+"${depth[@]}"} -type f -iname '*.md' -print0 | LC_ALL=C sort -z > "$list"
+find "$src" ${depth[@]+"${depth[@]}"} -type f -iname '*.md' -print0 | LC_ALL=C sort -z >"$list" ||
+  fail "Cannot search the source directory completely: $src"
 files=()
 while IFS= read -r -d '' f; do
   [[ "$f" != "$dst" ]] || continue
   if [[ -e "$dst" && "$f" -ef "$dst" ]]; then continue; fi
   files+=("$f")
-done < "$list"
+done <"$list"
 [ "${#files[@]}" -gt 0 ] || fail "No Markdown files found"
+
+mkdir -p -- "$parent" || fail "Cannot create target directory: $parent"
+resolve_target
+out=$(mktemp "${parent%/}/.mdmerge.XXXXXXXX") || fail "Target directory is not writable: $parent"
+
+# Pick an anchor prefix that no source uses, e.g. when merging earlier mdmerge output.
+anchor=mdmerge
+n=0
+while [ -n "$(printf '%s\0' "${files[@]}" | xargs -0 grep -lF -e "id=\"$anchor-" -- 2>/dev/null || true)" ]; do
+  n=$((n + 1))
+  anchor="mdmerge$n"
+done
+
 prefix="${src%/}/"
-label() {
-  local s="${1#"$prefix"}"
-  s=${s//&/&amp;}
-  s=${s//</&lt;}
-  s=${s//>/&gt;}
-  s=${s//\\/&#92;}
-  s=${s//\[/&#91;}
-  s=${s//\]/&#93;}
-  s=${s//\*/&#42;}
-  s=${s//\_/&#95;}
-  s=${s//\`/&#96;}
-  s=${s//$'\n'/&#10;}
-  printf "%s" "$s"
+# Sets "label" to the relative path, escaped for Markdown and HTML. Avoids one subshell per file.
+set_label() {
+  label=${1#"$prefix"}
+  label=${label//&/&amp;}
+  label=${label//</&lt;}
+  label=${label//>/&gt;}
+  label=${label//\\/&#92;}
+  label=${label//\[/&#91;}
+  label=${label//\]/&#93;}
+  label=${label//\*/&#42;}
+  label=${label//\_/&#95;}
+  label=${label//\`/&#96;}
+  label=${label//$'\n'/&#10;}
+  label=${label//$'\r'/&#13;}
 }
-{
+write_document() {
   printf '# Merged Markdown Documentation\n\n## Inhaltsverzeichnis / Table of Contents\n\n'
   i=1
   for f in "${files[@]}"; do
-    printf '%d. [%s](#mdmerge-%04d)\n' "$i" "$(label "$f")" "$i"
-    i=$((i+1))
+    set_label "$f"
+    printf '%d. [%s](#%s-%04d)\n' "$i" "$label" "$anchor" "$i"
+    i=$((i + 1))
   done
   i=1
   for f in "${files[@]}"; do
-    printf '\n\n---\n\n<a id="mdmerge-%04d"></a>\n\n## %d. %s\n\n' "$i" "$i" "$(label "$f")"
-    cat "$f"
-    i=$((i+1))
+    set_label "$f"
+    printf '\n\n---\n\n<a id="%s-%04d"></a>\n\n## %d. %s\n\n' "$anchor" "$i" "$i" "$label"
+    cat -- "$f" || fail "Cannot read: $f"
+    i=$((i + 1))
   done
   printf '\n'
-} > "$out"
- mv -f "$out" "$dst"
+}
+write_document >"$out" || fail "Cannot write the merged document"
+
+# mktemp creates mode 0600: keep the mode of an existing target, otherwise honour the umask.
+if [ -f "$dst" ]; then
+  mode=$(stat -c %a "$dst" 2>/dev/null || stat -f %Lp "$dst")
+else
+  mode=$(printf '%o' $((0666 & ~$(umask))))
+fi
+chmod "$mode" "$out"
+mv -f -- "$out" "$dst" || fail "Cannot replace target: $dst"
 out=
 printf "Merged %s files into %s\n" "${#files[@]}" "$dst"

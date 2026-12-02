@@ -7,14 +7,59 @@ on:
 permissions:
   contents: read
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned linters
+        run: |
+          dir="$RUNNER_TEMP/tools"
+          mkdir -p "$dir"
+          cd "$dir"
+          curl -fLsS --retry 3 -o shfmt https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64
+          curl -fLsS --retry 3 -o actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          sha256sum -c <<'SUMS'
+          f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41  shfmt
+          8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz
+          SUMS
+          tar -xzf actionlint.tar.gz actionlint
+          chmod +x shfmt actionlint
+          echo "$dir" >> "$GITHUB_PATH"
+      - run: Scripts/check.sh
+        env:
+          REQUIRE_LINTERS: "1"
+
   test:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel, ubuntu-latest]
+        runner: [macos-15, macos-26, macos-15-intel, ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: /bin/bash tests/test.sh
+      - run: /bin/bash tests/release.sh
+
+  homebrew:
+    name: Homebrew candidate
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, upgrade, test and uninstall
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
+        run: Scripts/homebrew.sh candidate

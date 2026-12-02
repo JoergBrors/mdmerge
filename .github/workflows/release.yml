@@ -1,48 +1,121 @@
+# Release pipeline (docs/release.md).
+#   push of tag vX.Y.Z                 test -> GitHub release -> validate formula -> publish to the tap
+#   dispatch on main, mode=dry-run     test, and with a tag validate its published release; publishes nothing
+#   dispatch on main, mode=publish     (re)publish the formula of an existing release; tags and releases stay as is
 name: Release and Homebrew
 on:
   push:
-    tags: ['v*']
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag, e.g. v1.0.2 (empty = dry run of this commit)
+        type: string
+      mode:
+        description: dry-run publishes nothing
+        type: choice
+        options: [dry-run, publish]
+        default: dry-run
 permissions:
   contents: read
 concurrency:
   group: release-homebrew
   cancel-in-progress: false
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  MODE: ${{ github.event_name == 'push' && 'publish' || inputs.mode }}
 jobs:
+  guard:
+    # Owner only (also for re-runs), from a tag push or from main.
+    if: >-
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      ((github.event_name == 'push' && github.ref_type == 'tag') || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Validate inputs
+        run: |
+          if [ -z "$TAG" ]; then
+            [ "$MODE" = dry-run ] || { echo "::error::publish needs a tag"; exit 1; }
+          elif ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::invalid tag"; exit 1
+          fi
+
   test:
+    needs: guard
     uses: ./.github/workflows/ci.yml
+
   release:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/v') && github.actor == github.repository_owner
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Verify version and publish
+      - name: Validate version, changelog and ancestry
+        run: Scripts/check-release.sh "$TAG"
+      - name: Create the GitHub release (kept if it exists)
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$TAG" == "v$(bash bin/mdmerge --version)" ]]
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --generate-notes
-  homebrew:
-    needs: release
-    runs-on: macos-15
+        run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "mdmerge ${TAG#v}" --generate-notes
+
+  prepare:
+    name: Validate formula
+    needs: [test, release]
+    if: >-
+      !cancelled() && needs.test.result == 'success' &&
+      (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Generate and test formula without write credentials
+      - name: Download, checksum, style, audit, install, test, reinstall, uninstall
         env:
-          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
           HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
-        run: bash Scripts/update-homebrew.sh prepare
-      - name: Publish tested formula
+        run: Scripts/homebrew.sh prepare "$TAG" "$RUNNER_TEMP/mdmerge.rb"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: formula-${{ matrix.runner }}
+          path: ${{ runner.temp }}/mdmerge.rb
+          if-no-files-found: error
+
+  publish:
+    name: Publish to the tap
+    needs: prepare
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (github.event_name == 'push' || inputs.mode == 'publish')
+    # Fresh runner: nothing that executed during the installation tests can reach the token.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: formula-macos-15
+          path: ${{ runner.temp }}/formula
+      - name: Push the formula
+        id: push
         env:
-          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: bash Scripts/update-homebrew.sh publish
+        run: Scripts/homebrew.sh publish "$TAG" "$RUNNER_TEMP/formula/mdmerge.rb"
+      - name: Wait for the tap validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.push.outputs.commit }}
+        run: Scripts/homebrew.sh verify-tap "$COMMIT"
