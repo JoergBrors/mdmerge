@@ -18,7 +18,7 @@ usage_error() {
 }
 help() {
   cat <<EOF
-Usage: mdmerge [--norecursive|-n] SOURCE_DIR TARGET_MD_FILE
+Usage: mdmerge [--norecursive|-n] [--files-only|-f] SOURCE_DIR TARGET_MD_FILE
 Merge Markdown files in alphabetical path order, with a clickable table of contents
 that also links the chapters (headings) of every file.
 Recursive by default. Existing output is replaced only after successful processing.
