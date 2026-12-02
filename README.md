@@ -1,6 +1,7 @@
 # mdmerge
 
-Fügt Markdown-Dateien zu einem Dokument mit klickbarem Inhaltsverzeichnis zusammen.
+Fügt Markdown-Dateien zu einem Dokument zusammen. Das klickbare Inhaltsverzeichnis führt zu jeder Datei
+und zu jedem ihrer Kapitel.
 Benötigt nur macOS-Bordmittel (Bash 3.2, BSD-Werkzeuge).
 
 ## Installation
@@ -20,6 +21,7 @@ Details: [Installation](docs/installation.md)
 mdmerge SOURCE_DIR TARGET_MD_FILE
 mdmerge ~/repro/usenetstudio ~/Downloads/usenetstudio.md
 mdmerge --norecursive ./docs ./merged.md
+mdmerge --files-only ./docs ./merged.md   # ohne Kapitel im Inhaltsverzeichnis
 ```
 
 Alle Optionen und Regeln: [Verwendung](docs/usage.md)

@@ -4,8 +4,9 @@ set -eo pipefail
 shopt -u patsub_replacement 2>/dev/null || true
 # CDPATH would redirect "cd" for relative paths.
 unset CDPATH
-VERSION=1.0.2
+VERSION=1.1.0
 recursive=true
+headings=true
 args=()
 fail() {
   printf "mdmerge: %s\n" "$*" >&2
@@ -18,9 +19,11 @@ usage_error() {
 help() {
   cat <<EOF
 Usage: mdmerge [--norecursive|-n] SOURCE_DIR TARGET_MD_FILE
-Merge Markdown files in alphabetical path order, with a clickable table of contents.
+Merge Markdown files in alphabetical path order, with a clickable table of contents
+that also links the chapters (headings) of every file.
 Recursive by default. Existing output is replaced only after successful processing.
   -n, --norecursive, norecursive  Do not search subdirectories
+  -f, --files-only              List files only; copy every file byte for byte (no heading anchors)
   -h, --help                    Show help
   -v, --version                 Show version
   --                            End options
@@ -38,6 +41,7 @@ while [ "$#" -gt 0 ]; do
     exit 0
     ;;
   -n | --norecursive | norecursive) recursive=false ;;
+  -f | --files-only) headings=false ;;
   --)
     shift
     args+=("$@")
@@ -125,24 +129,106 @@ set_label() {
   label=${label//$'\n'/&#10;}
   label=${label//$'\r'/&#13;}
 }
+# heading_awk <toc|body> <anchor prefix> <list indent> <file>
+# toc:  prints the nested list of the ATX headings of a file, linking to <prefix>-h001, ...
+# body: prints the file and puts an anchor in front of every such heading.
+# Headings inside fenced code blocks and YAML front matter are ignored. Both modes number identically.
+heading_awk() {
+  awk -v mode="$1" -v pfx="$2" -v base="$3" '
+function esc(s) {
+  gsub(/&/, "\\&amp;", s); gsub(/</, "\\&lt;", s); gsub(/>/, "\\&gt;", s)
+  gsub(/\\/, "\\&#92;", s); gsub(/\[/, "\\&#91;", s); gsub(/\]/, "\\&#93;", s)
+  gsub(/\*/, "\\&#42;", s); gsub(/_/, "\\&#95;", s); gsub(/`/, "\\&#96;", s)
+  return s
+}
+# Sets FC (fence character), FL (length) and FR (rest) for a fence line, returns 1 if it is one.
+function fence(line,   t, k) {
+  t = line; sub(/^ */, "", t)
+  if (length(line) - length(t) > 3) return 0
+  FC = substr(t, 1, 1)
+  if (FC != "`" && FC != "~") return 0
+  k = 0
+  while (substr(t, k + 1, 1) == FC) k++
+  if (k < 3) return 0
+  FL = k; FR = substr(t, k + 1)
+  if (FC == "`" && index(FR, "`")) return 0
+  return 1
+}
+# Returns the heading text and sets LV, or returns "" for no (or an empty) heading.
+function heading(line,   t, k, x) {
+  t = line; sub(/^ */, "", t)
+  if (length(line) - length(t) > 3) return ""
+  k = 0
+  while (substr(t, k + 1, 1) == "#") k++
+  if (k < 1 || k > 6) return ""
+  x = substr(t, k + 1, 1)
+  if (x != "" && x != " " && x != "\t" && x != "\r") return ""
+  t = substr(t, k + 1)
+  sub(/\r$/, "", t); sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
+  if (t ~ /^#+$/) t = ""
+  sub(/[ \t]+#+$/, "", t); sub(/[ \t]+$/, "", t)
+  LV = k
+  return t
+}
+NR == 1 && $0 ~ /^---[ \t\r]*$/ { front = 1; if (mode == "body") print; next }
+front { if ($0 ~ /^(---|\.\.\.)[ \t\r]*$/) front = 0; if (mode == "body") print; next }
+infence {
+  if (fence($0) && FC == fc && FL >= fl && FR ~ /^[ \t\r]*$/) infence = 0
+  if (mode == "body") print
+  next
+}
+fence($0) { infence = 1; fc = FC; fl = FL; if (mode == "body") print; next }
+{
+  text = heading($0)
+  if (text == "") { if (mode == "body") print; next }
+  n++
+  id = sprintf("%s-h%03d", pfx, n)
+  if (mode == "body") { print ""; print "<a id=\"" id "\"></a>"; print ""; print; next }
+  lv[n] = LV; tx[n] = esc(text); ids[n] = id
+  if (min == 0 || LV < min) min = LV
+}
+END {
+  if (mode != "toc") exit
+  for (i = 1; i <= n; i++) {
+    pad = ""
+    for (j = 0; j < base + 2 * (lv[i] - min); j++) pad = pad " "
+    printf "%s- [%s](#%s)\n", pad, tx[i], ids[i]
+  }
+}
+' "$4"
+}
 write_document() {
+  has_headings=()
   printf '# Merged Markdown Documentation\n\n## Inhaltsverzeichnis / Table of Contents\n\n'
   i=1
   for f in "${files[@]}"; do
     set_label "$f"
     printf '%d. [%s](#%s-%04d)\n' "$i" "$label" "$anchor" "$i"
+    if [ "$headings" = true ] && grep -q '^ \{0,3\}#' -- "$f"; then
+      toc=$(heading_awk toc "$(printf '%s-%04d' "$anchor" "$i")" $((${#i} + 2)) "$f") ||
+        fail "Cannot read: $f"
+      if [ -n "$toc" ]; then
+        printf '%s\n' "$toc"
+        has_headings[i]=1
+      fi
+    fi
     i=$((i + 1))
   done
   i=1
   for f in "${files[@]}"; do
     set_label "$f"
     printf '\n\n---\n\n<a id="%s-%04d"></a>\n\n## %d. %s\n\n' "$anchor" "$i" "$i" "$label"
-    cat -- "$f" || fail "Cannot read: $f"
+    if [ "${has_headings[i]:-}" = 1 ]; then
+      heading_awk body "$(printf '%s-%04d' "$anchor" "$i")" 0 "$f" || fail "Cannot read: $f"
+    else
+      cat -- "$f" || fail "Cannot read: $f"
+    fi
     i=$((i + 1))
   done
   printf '\n'
 }
-write_document >"$out" || fail "Cannot write the merged document"
+# No "|| ...": it would switch off "set -e" inside the function, hiding write errors.
+write_document >"$out"
 
 # mktemp creates mode 0600: keep the mode of an existing target, otherwise honour the umask.
 if [ -f "$dst" ]; then

@@ -15,7 +15,7 @@
 1. Argumente prüfen, Quell- und Zielpfad auflösen.
 2. `find -print0 | sort -z` (Locale `C`) in eine temporäre Liste.
 3. Zieldatei und ihre Hardlinks ausschließen.
-4. Freies Ankerpräfix wählen, Dokument in eine temporäre Datei im Zielverzeichnis schreiben.
+4. Freies Ankerpräfix wählen; je Datei mit `awk` die Überschriften ermitteln (Inhaltsverzeichnis) und beim Kopieren mit Ankern versehen; Dokument in eine temporäre Datei im Zielverzeichnis schreiben.
 5. Rechte setzen, mit `mv` ersetzen. Bei Fehlern und Signalen räumt ein `trap` auf.
 
 Im Speicher liegen nur die Pfade; Dateiinhalte werden durchgereicht.

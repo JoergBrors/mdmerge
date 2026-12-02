@@ -3,7 +3,15 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## [1.0.2] – noch nicht veröffentlicht
+## [1.1.0] – noch nicht veröffentlicht
+
+### Hinzugefügt
+
+- Das Inhaltsverzeichnis verlinkt zusätzlich die Kapitel (Überschriften) jeder Datei, verschachtelt nach Ebene.
+  Vor jede Überschrift setzt mdmerge einen Anker. Mit `-f`/`--files-only` entsteht wie bisher nur die Dateiliste
+  und der Inhalt wird unverändert übernommen.
+
+## [1.0.2] – 2026-12-02
 
 Die Nummer 1.0.1 wird übersprungen: Ein lokales Skript außerhalb dieses Repositorys trägt sie bereits.
 
